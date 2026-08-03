@@ -133,6 +133,10 @@ pub(crate) struct RateWeights {
     pub stft_basis: Tensor,
     /// Encoder conv weights [Cout, Cin, 3] and biases [Cout], layers 0..4.
     pub enc_w: [Tensor; 4],
+    /// NEON-friendly repack of `enc_w`: [Cout, Cin, 4] with a zero 4th lane
+    /// (one-time conversion at load; the .bin format is unchanged).
+    #[cfg(target_arch = "aarch64")]
+    pub enc_w_packed: [Vec<f32>; 4],
     pub enc_b: [Vec<f32>; 4],
     /// LSTM weights, [512, 256] = rows of [w_ih | w_hh]; input vector [x | h].
     pub lstm_w: Tensor,
@@ -141,6 +145,22 @@ pub(crate) struct RateWeights {
     /// Head 1x1 conv weight flattened, [128].
     pub head_w: Vec<f32>,
     pub head_b: f32,
+}
+
+/// Pack conv weights [cout, cin, k] (k <= 4) into [cout, cin, 4] with a zero
+/// 4th lane, the layout the NEON direct-conv kernel streams.
+#[cfg(target_arch = "aarch64")]
+pub(crate) fn pack_conv_w(w: &[f32], cout: usize, cin: usize, k: usize) -> Vec<f32> {
+    assert!(k <= 4);
+    assert_eq!(w.len(), cout * cin * k);
+    let mut packed = vec![0.0f32; cout * cin * 4];
+    for oc in 0..cout {
+        for c in 0..cin {
+            packed[(oc * cin + c) * 4..(oc * cin + c) * 4 + k]
+                .copy_from_slice(&w[(oc * cin + c) * k..(oc * cin + c) * k + k]);
+        }
+    }
+    packed
 }
 
 impl RateWeights {
@@ -155,14 +175,27 @@ impl RateWeights {
         };
         let t =
             |w: &mut Weights, name: &str, dims: &[usize]| w.take(&format!("{name}_{suffix}"), dims);
+        let enc_w = [
+            t(w, "enc0_w", &[128, enc0_cin, 3])?,
+            t(w, "enc1_w", &[64, 128, 3])?,
+            t(w, "enc2_w", &[64, 64, 3])?,
+            t(w, "enc3_w", &[128, 64, 3])?,
+        ];
+        #[cfg(target_arch = "aarch64")]
+        let enc_w_packed = {
+            let pack = |t: &Tensor| pack_conv_w(&t.data, t.dims[0], t.dims[1], t.dims[2]);
+            [
+                pack(&enc_w[0]),
+                pack(&enc_w[1]),
+                pack(&enc_w[2]),
+                pack(&enc_w[3]),
+            ]
+        };
         Ok(Self {
             stft_basis: t(w, "stft_basis", &basis_dims)?,
-            enc_w: [
-                t(w, "enc0_w", &[128, enc0_cin, 3])?,
-                t(w, "enc1_w", &[64, 128, 3])?,
-                t(w, "enc2_w", &[64, 64, 3])?,
-                t(w, "enc3_w", &[128, 64, 3])?,
-            ],
+            #[cfg(target_arch = "aarch64")]
+            enc_w_packed,
+            enc_w,
             enc_b: [
                 t(w, "enc0_b", &[128])?.data,
                 t(w, "enc1_b", &[64])?.data,

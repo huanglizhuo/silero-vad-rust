@@ -16,11 +16,15 @@
 mod conv;
 mod lstm;
 mod math;
+#[cfg(target_arch = "aarch64")]
+mod neon;
 mod stft;
 mod vad;
 mod wav;
 mod weights;
 
+#[cfg(feature = "profile")]
+pub use vad::StageProfile;
 pub use vad::{SileroVad, Trace};
 pub use wav::read_wav;
 

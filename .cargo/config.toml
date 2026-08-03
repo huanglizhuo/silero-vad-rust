@@ -1,0 +1,8 @@
+# Build tuning for this workspace.
+#
+# target-cpu=native binds the produced binaries to the CPU of the machine
+# they were built on (aarch64-apple-darwin here). Do not distribute binaries
+# built with this flag to other machines; delete this section or override
+# RUSTFLAGS for portable builds.
+[build]
+rustflags = ["-C", "target-cpu=native"]

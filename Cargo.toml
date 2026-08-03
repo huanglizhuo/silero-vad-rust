@@ -7,6 +7,13 @@ description = "Pure-Rust silero-vad (v5) inference engine, no inference framewor
 [features]
 default = ["accelerate"]
 accelerate = ["dep:accelerate-src"]
+# Stage-level timing instrumentation (examples/bench_stages.rs). Off by
+# default: zero cost in the hot path when disabled.
+profile = []
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
 
 [dependencies]
 matrixmultiply = "0.3"

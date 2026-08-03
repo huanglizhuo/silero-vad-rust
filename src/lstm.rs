@@ -1,5 +1,9 @@
 //! Single-layer LSTM cell, hidden 128, PyTorch gate order i, f, g, o.
 
+#[cfg(any(
+    not(target_arch = "aarch64"),
+    all(feature = "accelerate", target_os = "macos")
+))]
 use crate::math::sgemm;
 
 pub(crate) const HIDDEN: usize = 128;
@@ -35,22 +39,53 @@ impl LstmState {
         xh[..HIDDEN].copy_from_slice(x);
         xh[HIDDEN..].copy_from_slice(&self.h);
 
-        // gates = w @ xh + b  (sgemm as [512,256] @ [256,1])
-        let mut gates = [0.0f32; GATES];
-        sgemm(GATES, 1, INPUT, w, &xh, &mut gates);
+        // aarch64 + Accelerate: cblas GEMV runs on the AMX coprocessor
+        // (~4x faster than our NEON GEMV, which is streaming-load bound on
+        // the 512 KiB weight matrix); NEON only for the transcendentals.
+        // The three cfg blocks are mutually exclusive and exhaustive.
+        #[cfg(all(target_arch = "aarch64", feature = "accelerate", target_os = "macos"))]
+        {
+            let mut gates = [0.0f32; GATES];
+            sgemm(GATES, 1, INPUT, w, &xh, &mut gates);
+            // SAFETY: gates/b extents checked above.
+            unsafe {
+                crate::neon::gate_update(&gates, b, &mut self.h, &mut self.c);
+            }
+        }
 
-        for j in 0..HIDDEN {
-            let i = sigmoid(gates[j] + b[j]);
-            let f = sigmoid(gates[HIDDEN + j] + b[HIDDEN + j]);
-            let g = (gates[2 * HIDDEN + j] + b[2 * HIDDEN + j]).tanh();
-            let o = sigmoid(gates[3 * HIDDEN + j] + b[3 * HIDDEN + j]);
-            let c = f * self.c[j] + i * g;
-            self.c[j] = c;
-            self.h[j] = o * c.tanh();
+        // aarch64 without Accelerate: NEON GEMV beats the matrixmultiply
+        // fallback GEMV by ~6x.
+        #[cfg(all(
+            target_arch = "aarch64",
+            not(all(feature = "accelerate", target_os = "macos"))
+        ))]
+        {
+            // SAFETY: w/b extents checked above; xh is exactly INPUT floats.
+            unsafe {
+                crate::neon::lstm_gates(w, b, &xh, &mut self.h, &mut self.c);
+            }
+        }
+
+        #[cfg(not(target_arch = "aarch64"))]
+        {
+            // gates = w @ xh + b  (sgemm as [512,256] @ [256,1])
+            let mut gates = [0.0f32; GATES];
+            sgemm(GATES, 1, INPUT, w, &xh, &mut gates);
+
+            for j in 0..HIDDEN {
+                let i = sigmoid(gates[j] + b[j]);
+                let f = sigmoid(gates[HIDDEN + j] + b[HIDDEN + j]);
+                let g = (gates[2 * HIDDEN + j] + b[2 * HIDDEN + j]).tanh();
+                let o = sigmoid(gates[3 * HIDDEN + j] + b[3 * HIDDEN + j]);
+                let c = f * self.c[j] + i * g;
+                self.c[j] = c;
+                self.h[j] = o * c.tanh();
+            }
         }
     }
 }
 
+#[cfg(any(test, not(target_arch = "aarch64")))]
 fn sigmoid(x: f32) -> f32 {
     1.0 / (1.0 + (-x).exp())
 }
