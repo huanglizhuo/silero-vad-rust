@@ -1,0 +1,19 @@
+[package]
+name = "silero-vad-rs"
+version = "0.1.0"
+edition = "2024"
+description = "Pure-Rust silero-vad (v5) inference engine, no inference frameworks"
+
+[features]
+default = ["accelerate"]
+accelerate = ["dep:accelerate-src"]
+
+[dependencies]
+matrixmultiply = "0.3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+accelerate-src = { version = "0.3", optional = true }
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
