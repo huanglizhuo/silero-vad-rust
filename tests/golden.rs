@@ -5,7 +5,7 @@
 //! final probabilities — fp32 accumulation-order noise only.
 
 use serde::Deserialize;
-use silero_vad_rs::{SampleRate, SileroVad, read_wav};
+use silero_vad_pure::{SampleRate, SileroVad, read_wav};
 
 const ATOL: f32 = 1e-4;
 /// Relative slack for layer intermediates only: encoder activations reach

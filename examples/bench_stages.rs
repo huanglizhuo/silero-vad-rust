@@ -1,13 +1,13 @@
 //! Per-stage latency breakdown (stft / enc0..3 / lstm+head), 16k and 8k.
 //! Run: cargo run --release --features profile --example bench_stages
 
-use silero_vad_rs::SampleRate;
+use silero_vad_pure::SampleRate;
 
 #[cfg(feature = "profile")]
 mod imp {
     use std::time::Duration;
 
-    use silero_vad_rs::{SampleRate, SileroVad};
+    use silero_vad_pure::{SampleRate, SileroVad};
 
     pub fn run(rate: SampleRate, iters: usize) {
         let mut vad = SileroVad::new(rate).unwrap();

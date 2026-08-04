@@ -1,8 +1,24 @@
 [package]
-name = "silero-vad-rs"
+name = "silero-vad-pure"
 version = "0.1.0"
 edition = "2024"
 description = "Pure-Rust silero-vad (v5) inference engine, no inference frameworks"
+license = "MIT"
+repository = "https://github.com/huanglizhuo/silero-vad-rust"
+homepage = "https://github.com/huanglizhuo/silero-vad-rust"
+readme = "README.md"
+keywords = ["silero", "vad", "voice-activity-detection", "speech", "audio"]
+categories = ["multimedia::audio", "science::ml"]
+# Ship only what the library needs: sources, embedded weights, license/readme.
+# tests/ and the large golden/wav/onnx assets stay in the git repo only.
+include = [
+    "src/**/*",
+    "assets/silero_vad.bin",
+    "examples/*.rs",
+    "Cargo.toml",
+    "README.md",
+    "LICENSE",
+]
 
 [features]
 default = ["accelerate"]

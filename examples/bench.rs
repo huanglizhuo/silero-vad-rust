@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use silero_vad_rs::{SampleRate, SileroVad};
+use silero_vad_pure::{SampleRate, SileroVad};
 
 fn bench(rate: SampleRate, iters: usize) {
     let mut vad = SileroVad::new(rate).unwrap();

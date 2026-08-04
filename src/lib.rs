@@ -6,7 +6,7 @@
 //! otherwise).
 //!
 //! ```
-//! use silero_vad_rs::{SampleRate, SileroVad};
+//! use silero_vad_pure::{SampleRate, SileroVad};
 //! let mut vad = SileroVad::new(SampleRate::Hz16000).unwrap();
 //! let chunk = vec![0.0f32; 512];
 //! let speech_prob = vad.process(&chunk).unwrap();
