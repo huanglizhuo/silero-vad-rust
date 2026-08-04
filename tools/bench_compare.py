@@ -3,7 +3,7 @@
 project's pure-Rust engine.
 
 Implementations benchmarked:
-  1. PyTorch JIT (official silero-vad v5, torch.jit, assets/silero_vad.jit)
+  1. PyTorch JIT (official silero-vad v6, torch.jit, assets/silero_vad.jit)
   2. ONNX Runtime (official Python path, silero_vad.onnx)
   3. sherpa-onnx (C++ deployment library, SileroVadModel API)
 
@@ -86,7 +86,7 @@ def bench_rounds(reset, step, chunk, rounds=ROUNDS, warmup=WARMUP, iters=ITERS):
 # ---------------------------------------------------------------- torch jit
 
 class TorchJit:
-    name = "PyTorch JIT (official v5)"
+    name = "PyTorch JIT (official v6)"
 
     def __init__(self):
         import torch

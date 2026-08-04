@@ -1,8 +1,8 @@
 [package]
 name = "silero-vad-pure"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
-description = "Pure-Rust silero-vad (v5) inference engine, no inference frameworks"
+description = "Pure-Rust silero-vad (v6.2) inference engine, no inference frameworks"
 license = "MIT"
 repository = "https://github.com/huanglizhuo/silero-vad-rust"
 homepage = "https://github.com/huanglizhuo/silero-vad-rust"

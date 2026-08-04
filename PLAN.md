@@ -2,7 +2,7 @@
 
 ## 0. 目标与硬约束
 
-- 实现 silero-vad（v5 ONNX 模型）的**纯 Rust 推理引擎**：不依赖 ONNX Runtime / PyTorch / tract / candle 等任何推理框架，所有计算（STFT、Conv1d、LSTM、激活）由本 crate 自己实现。
+- 实现 silero-vad（v6.2 ONNX 模型）的**纯 Rust 推理引擎**：不依赖 ONNX Runtime / PyTorch / tract / candle 等任何推理框架，所有计算（STFT、Conv1d、LSTM、激活）由本 crate 自己实现。
 - 矩阵乘通过 `sgemm` 抽象加速：macOS 默认走 Accelerate.framework（`accelerate-src`，系统自带、零第三方原生依赖），其他平台/特性关闭时回退到纯 Rust 的 `matrixmultiply`。
 - 依赖白名单：`accelerate-src`（仅 macOS target）、`matrixmultiply`；dev-dependencies 允许 `serde` / `serde_json`（仅测试加载 golden 数据用）。**不得新增其他依赖**，确有需要先提出。
 - `onnxruntime`（Python）只允许出现在 `tools/` 下用于生成 golden 参考数据，严禁进入 Rust 产物。

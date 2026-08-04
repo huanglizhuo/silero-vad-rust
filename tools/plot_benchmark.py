@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 DATA = [
     ("silero-vad-rs (pure Rust + NEON)", 21.8, 9.6, True),
     ("ONNX Runtime 1.23 (official)", 63.9, 46.6, False),
-    ("PyTorch JIT 2.13 (official v5)", 72.9, 60.6, False),
+    ("PyTorch JIT 2.13 (official v6)", 72.9, 60.6, False),
     ("sherpa-onnx (C++ ORT 1.27)", 73.0, None, False),
     ("numpy reference", 96.7, 90.3, False),
 ]

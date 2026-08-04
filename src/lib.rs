@@ -1,4 +1,4 @@
-//! Pure-Rust inference engine for silero-vad (v5 ONNX model).
+//! Pure-Rust inference engine for silero-vad (v6.2 ONNX model).
 //!
 //! No inference frameworks: STFT, Conv1d, LSTM and activations are
 //! implemented in this crate; matrix multiply goes through an sgemm

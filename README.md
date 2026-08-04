@@ -1,6 +1,6 @@
 # silero-vad-pure
 
-A **pure-Rust inference engine** for [silero-vad](https://github.com/snakers4/silero-vad) (v5) — no ONNX Runtime, no PyTorch, no inference frameworks at all. The full forward pass (STFT → 4× Conv1d+ReLU → LSTM → sigmoid head) is hand-implemented in ~1400 lines of Rust, with NEON kernels on aarch64 and Accelerate/`matrixmultiply` sgemm backends.
+A **pure-Rust inference engine** for [silero-vad](https://github.com/snakers4/silero-vad) (v6.2) — no ONNX Runtime, no PyTorch, no inference frameworks at all. The full forward pass (STFT → 4× Conv1d+ReLU → LSTM → sigmoid head) is hand-implemented in ~1400 lines of Rust, with NEON kernels on aarch64 and Accelerate/`matrixmultiply` sgemm backends.
 
 ![benchmark](assets/benchmark.png)
 
