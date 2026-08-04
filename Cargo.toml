@@ -7,7 +7,7 @@ license = "MIT"
 repository = "https://github.com/huanglizhuo/silero-vad-rust"
 homepage = "https://github.com/huanglizhuo/silero-vad-rust"
 readme = "README.md"
-keywords = ["silero", "vad", "voice-activity-detection", "speech", "audio"]
+keywords = ["silero", "vad", "voice-activity", "speech", "audio"]
 categories = ["multimedia::audio", "science::ml"]
 # Ship only what the library needs: sources, embedded weights, license/readme.
 # tests/ and the large golden/wav/onnx assets stay in the git repo only.
