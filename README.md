@@ -1,93 +1,39 @@
 # silero-vad-rs
 
-A **pure-Rust inference engine** for [silero-vad](https://github.com/snakers4/silero-vad) (v5) — no ONNX Runtime, no PyTorch, no tract, no candle.
+A **pure-Rust inference engine** for [silero-vad](https://github.com/snakers4/silero-vad) (v5) — no ONNX Runtime, no PyTorch, no inference frameworks at all. The full forward pass (STFT → 4× Conv1d+ReLU → LSTM → sigmoid head) is hand-implemented in ~1400 lines of Rust, with NEON kernels on aarch64 and Accelerate/`matrixmultiply` sgemm backends.
 
-The full forward pass (STFT, 4× Conv1d+ReLU, single-layer LSTM, sigmoid head) is implemented in this crate. Matrix multiply goes through an `sgemm` abstraction: Accelerate.framework on macOS (default), pure-Rust `matrixmultiply` elsewhere, plus hand-written NEON kernels on aarch64.
+![benchmark](assets/benchmark.png)
 
-## Highlights
+**~3–6× faster than the official runtimes**, single-threaded, same 32 ms chunks (Apple M5 Pro; reproduce with `cargo run --release --example bench` and `.venv/bin/python tools/bench_compare.py`). Validated bit-faithful against the onnxruntime reference: probability max error ≤ 1.2e-7 over synthetic streams and 5286 chunks of real speech at both sample rates.
 
-- **Zero inference frameworks** — every operator is hand-implemented in Rust (~1400 LOC)
-- **Weights embedded at compile time** (`include_bytes!`) — single binary, no runtime assets, both 8kHz and 16kHz weight sets included (~2.2 MB)
-- **NEON-optimized** on aarch64: direct STFT/conv kernels (no im2col), vectorized sigmoid/tanh (max err 8.9e-8 / 1.7e-7), fused LSTM gate update
-- **Streaming API** — stateful LSTM carried across chunks, 512-sample (16kHz) / 256-sample (8kHz) chunks, 32 ms each
-- **Bit-faithful to the reference** — validated against onnxruntime golden outputs: probability max error ≤ 1.2e-7 (tolerance 1e-4) over synthetic streams and 5286 chunks of real speech, at both sample rates
+## Features
 
-## Benchmarks
-
-Per-chunk inference latency (32 ms of audio per chunk), Apple M5 Pro, macOS 26.4, **all implementations single-threaded**, min of 3 runs × (50 warmup + 2000 timed iterations) on the same deterministic input, LSTM state carried across iterations:
-
-| Implementation | Runtime stack | 16kHz µs/chunk | 8kHz µs/chunk | Relative |
-|---|---|---|---|---|
-| **silero-vad-rs (this crate)** | pure Rust + NEON | **21.8 (1468× RT)** | **9.6 (3333× RT)** | 1.0× |
-| ONNX Runtime (official path) | onnxruntime 1.23 Python | 63.9 (501× RT) | 46.6 (687× RT) | 2.9× / 4.9× slower |
-| PyTorch JIT (official v5) | torch 2.13 | 72.9 (439× RT) | 60.6 (528× RT) | 3.3× / 6.3× slower |
-| sherpa-onnx | C++ ORT 1.27 + pybind | 73.0 (438× RT) | n/a (16kHz only) | 3.4× slower |
-| numpy reference (`tools/ref_impl.py`) | numpy (BLAS) | 96.7 (331× RT) | 90.3 (354× RT) | 4.4× / 9.4× slower |
-
-Methodology notes:
-
-- PyTorch v5 JIT maintains an internal 64/32-sample context buffer, so its processing semantics differ slightly from the context-free ONNX/Rust path; its integration was validated on real speech (`assets/aepyx.wav`, 4382/5285 chunks above the 0.5 speech threshold, matching expectations).
-- sherpa-onnx measures `is_speech()` on its required 576-sample window (512 new + 64 context samples); it does not support 8kHz.
-- Reproduce: `cargo run --release --example bench` (this crate) and `.venv/bin/python tools/bench_compare.py` (the other three). See `BENCHMARKS.md` for the full record including per-stage timings and the matrixmultiply backend.
+- Weights **embedded at compile time** (~2.2 MB, both 8kHz & 16kHz sets) — single binary, zero runtime assets
+- Streaming stateful API: 512-sample (16kHz) / 256-sample (8kHz) chunks
+- NEON-optimized: direct STFT/conv kernels (no im2col), vectorized sigmoid/tanh, fused LSTM gate update
+- Portable fallback: `--no-default-features` → pure-Rust `matrixmultiply` backend (still ~1191× real-time at 16kHz)
 
 ## Usage
 
 ```rust
 use silero_vad_rs::{SampleRate, SileroVad};
 
-let mut vad = SileroVad::new(SampleRate::Hz16000)?; // weights embedded
-for chunk in audio.chunks_exact(vad.chunk_size()) { // 512 samples at 16kHz
-    let speech_prob: f32 = vad.process(chunk)?;     // LSTM state carried over
-    // ... threshold / hangover logic on top
+let mut vad = SileroVad::new(SampleRate::Hz16000)?;
+for chunk in audio.chunks_exact(vad.chunk_size()) {
+    let speech_prob: f32 = vad.process(chunk)?; // LSTM state carried over
 }
-vad.reset(); // start of a new stream
+vad.reset(); // new stream
 ```
 
-- `SileroVad::with_weights(SampleRate, path)` loads weights from an external `.bin` instead of the embedded copy.
-- `read_wav(path)` is a minimal PCM16 mono WAV reader, handy for offline processing.
-
-## Cargo features & backends
-
-| Feature | Default | Effect |
-|---|---|---|
-| `accelerate` | ✔ | macOS: `cblas_sgemm` from Accelerate.framework (system, no third-party native deps); large GEMV wins over hand NEON there |
-| `profile` | ✘ | stage-level timing instrumentation (`examples/bench_stages.rs`); zero hot-path cost when off |
-
-`--no-default-features` falls back to the pure-Rust `matrixmultiply` sgemm + NEON kernels — fully portable, still ~1191× real-time at 16kHz on the M5 Pro.
-
-Note: `.cargo/config.toml` sets `target-cpu=native` for the local machine; remove it for portable binaries (aarch64 NEON kernels remain, as NEON is baseline on ARM64).
-
-## Building & testing
+## Build & test
 
 ```bash
-cargo test                          # golden tests vs onnxruntime reference (12 unit + 6 integration)
-cargo test --no-default-features    # same, on the matrixmultiply backend
-cargo run --release --example bench # per-chunk latency, 16k + 8k
-cargo run --release --features profile --example bench_stages  # per-stage breakdown
+cargo test                              # golden tests vs onnxruntime reference
+cargo run --release --example bench     # per-chunk latency
 ```
 
-Golden reference data is generated by `tools/` (Python, numpy + onnxruntime — dev-time only, never part of the Rust artifact):
-
-```bash
-.venv/bin/python tools/export_weights.py   # ONNX -> assets/silero_vad.bin (custom SVAD format)
-.venv/bin/python tools/gen_golden.py       # -> assets/golden_*.json
-```
-
-## How it works
-
-Per 32 ms chunk: right-only reflect pad → fixed DFT-basis conv (STFT magnitude, 129/65 bins) → 4× (Conv1d k=3 + ReLU, strides 1,2,2,1) → single-layer LSTM (hidden 128, PyTorch i,f,g,o gate order) → ReLU + 1×1 conv + sigmoid, meaned over time. The 8kHz and 16kHz models are two independently trained weight sets; both are embedded. See `PLAN.md` and the doc comments in `src/` for the exact shapes.
-
-## Project layout
-
-```
-src/      lib, weights, math (sgemm), stft, conv, lstm, neon, vad, wav
-tests/    golden comparison vs onnxruntime reference
-examples/ bench, bench_stages
-tools/    export_weights.py, ref_impl.py (numpy spec), gen_golden.py,
-          bench.py, bench_compare.py   (dev-time only)
-assets/   silero_vad.bin (embedded weights), golden data, test wavs
-```
+Details (per-stage timings, methodology caveats, weight export tooling) live in `BENCHMARKS.md`, `PLAN.md`, and `tools/`.
 
 ## License & acknowledgments
 
-Model weights and architecture are from [snakers4/silero-vad](https://github.com/snakers4/silero-vad) (MIT). This crate re-implements inference from scratch; it shares no code with the upstream runtimes.
+Model weights and architecture from [snakers4/silero-vad](https://github.com/snakers4/silero-vad) (MIT). Inference re-implemented from scratch in Rust.
